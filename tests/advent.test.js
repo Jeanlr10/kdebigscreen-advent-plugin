@@ -1,7 +1,7 @@
 // Run: node tests/advent.test.js
 const fs = require("fs"), path = require("path"), vm = require("vm"), assert = require("assert")
 function load(file) {
-    const src = fs.readFileSync(path.join(__dirname, "..", "contents", "code", file), "utf8")
+    const src = fs.readFileSync(path.join(__dirname, "..", "slots", "io.github.jeanlr10.bigscreen.advent", "contents", "code", file), "utf8")
         .replace(/^\.pragma library.*$/m, "")
     const ctx = {}; vm.createContext(ctx); vm.runInContext(src, ctx); return ctx
 }

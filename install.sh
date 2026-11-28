@@ -1,11 +1,15 @@
 #!/bin/sh
-# Install or upgrade the applet for the current user.
+# Install (or remove) the Advent home slot for the current user.
+# Needs a Plasma Bigscreen built with patches/0001-homescreen-add-home-slots.patch.
 set -e
 cd "$(dirname "$0")"
 ID=io.github.jeanlr10.bigscreen.advent
-if kpackagetool6 -t Plasma/Applet -s "$ID" >/dev/null 2>&1; then
-    kpackagetool6 -t Plasma/Applet -u .
+DEST=${XDG_DATA_HOME:-$HOME/.local/share}/plasma/bigscreen/homeslots/$ID
+if [ "$1" = "--uninstall" ]; then
+    rm -rf "$DEST"; echo "Removed $DEST"
 else
-    kpackagetool6 -t Plasma/Applet -i .
+    rm -rf "$DEST"; mkdir -p "$DEST"
+    cp -r slots/$ID/. "$DEST"/
+    echo "Installed to $DEST"
 fi
-echo "Installed. Restart the shell: kquitapp6 plasmashell; kstart plasmashell"
+echo "Restart the shell to reload slots: kquitapp6 plasmashell; kstart plasmashell"

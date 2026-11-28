@@ -1,0 +1,14 @@
+{
+    "KPlugin": {
+        "Id": "io.github.jeanlr10.bigscreen.advent",
+        "Name": "Advent Candles",
+        "Description": "Advent wreath candles and Revised Common Lectionary readings",
+        "Icon": "view-calendar-holiday",
+        "License": "GPL-2.0+",
+        "Version": "0.2.0"
+    },
+    "X-Bigscreen-HomeSlot": {
+        "Order": 10,
+        "MainScript": "contents/ui/main.qml"
+    }
+}

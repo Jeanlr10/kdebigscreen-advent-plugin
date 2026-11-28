@@ -1,0 +1,498 @@
+diff --git a/containments/homescreen/package/contents/ui/HomeHeader.qml b/containments/homescreen/package/contents/ui/HomeHeader.qml
+index d50f56d..838f7d1 100644
+--- a/containments/homescreen/package/contents/ui/HomeHeader.qml
++++ b/containments/homescreen/package/contents/ui/HomeHeader.qml
+@@ -79,12 +79,38 @@ Controls.Control {
+             Layout.alignment: Qt.AlignTop | Qt.AlignLeft
+         }
+ 
++        // Third-party "home slots", shown in the large header only.
++        // The header's top padding is already included in this item's position.
++        Indicators.HomeSlots {
++            id: homeSlots
++            Layout.alignment: Qt.AlignTop | Qt.AlignRight
++            Layout.maximumWidth: rowLayout.width * 0.55
++            Layout.rightMargin: Kirigami.Units.gridUnit
++
++            model: Plasmoid.homeSlotsModel
++            unit: Kirigami.Units.gridUnit
++            highlightColor: Kirigami.Theme.highlightColor
++
++            readonly property bool shown: root.state === "large"
++            enabled: shown
++            opacity: shown ? 1 : 0
++            Behavior on opacity { NumberAnimation { duration: 200 } }
++
++            onNavigatedPastEnd: searchIndicator.forceActiveFocus()
++            onMoved: {
++                Bigscreen.NavigationSoundEffects.playMovingSound();
++                Bigscreen.NavigationRumble.playNavigationRumble();
++            }
++        }
++
+         RowLayout {
+             Layout.alignment: Qt.AlignTop | Qt.AlignRight
+             spacing: Kirigami.Units.gridUnit
+ 
+             Indicators.Search {
+                 id: searchIndicator
++                KeyNavigation.left: homeSlots
++                KeyNavigation.backtab: homeSlots
+                 KeyNavigation.right: gridViewIndicator
+                 KeyNavigation.tab: gridViewIndicator
+             }
+diff --git a/containments/homescreen/package/contents/ui/indicators/HomeSlots.qml b/containments/homescreen/package/contents/ui/indicators/HomeSlots.qml
+new file mode 100644
+index 0000000..273316f
+--- /dev/null
++++ b/containments/homescreen/package/contents/ui/indicators/HomeSlots.qml
+@@ -0,0 +1,128 @@
++// SPDX-FileCopyrightText: 2025 Plasma Bigscreen contributors
++// SPDX-License-Identifier: GPL-2.0-or-later
++
++import QtQuick
++import QtQuick.Layouts
++
++// Hosts "home slots" (small third-party QML items) in the homescreen header.
++// See homeslotsmodel.h for how slots are discovered.
++//
++// Contract for a slot's main.qml:
++//  - The root is an Item with implicitWidth and implicitHeight. Keep the height
++//    at or below `slotHeight`.
++//  - It is focusable (focus: true on the root, or on a child). The host draws
++//    the focus ring around it.
++//  - Left and Right are used by the host to move between slots. A slot that
++//    does not accept them lets the host handle them. Return/Enter and any
++//    other keys belong to the slot.
++//  - Optional properties, set by the host if the slot declares them:
++//      unit            (real)  one grid unit in pixels, for sizing
++//      highlightColor  (color) the theme's highlight colour
++FocusScope {
++    id: root
++
++    property var model
++    property real unit: 18
++    property color highlightColor: "#3daee9"
++    readonly property real slotHeight: unit * 6.5
++
++    readonly property int count: repeater.count
++    property int currentIndex: 0
++
++    // The host connects these to move focus to its neighbours and to play sounds.
++    signal navigatedPastEnd()
++    signal moved()
++
++    visible: count > 0
++    implicitWidth: row.implicitWidth
++    implicitHeight: slotHeight
++
++    function focusIndex(i) {
++        currentIndex = i
++        var cell = repeater.itemAt(i)
++        if (cell) cell.forceActiveFocus()
++    }
++
++    function cellHasFocus() {
++        for (var i = 0; i < count; ++i) {
++            var c = repeater.itemAt(i)
++            if (c && c.activeFocus) return true
++        }
++        return false
++    }
++
++    // Take focus when the host asks for it.
++    onActiveFocusChanged: {
++        if (activeFocus && !cellHasFocus())
++            focusIndex(Math.min(currentIndex, count - 1))
++    }
++
++    Keys.onPressed: (event) => {
++        if (event.key === Qt.Key_Left) {
++            if (currentIndex > 0) { focusIndex(currentIndex - 1); moved(); event.accepted = true }
++            else event.accepted = false     // let the host decide
++        } else if (event.key === Qt.Key_Right) {
++            if (currentIndex < count - 1) { focusIndex(currentIndex + 1); moved() }
++            else navigatedPastEnd()
++            event.accepted = true
++        }
++    }
++
++    RowLayout {
++        id: row
++        anchors.fill: parent
++        spacing: root.unit
++
++        Repeater {
++            id: repeater
++            model: root.model
++
++            // If the slots are reloaded while focused, put focus back on a slot.
++            onItemAdded: Qt.callLater(function() {
++                if (root.activeFocus && root.count > 0 && !root.cellHasFocus())
++                    root.focusIndex(Math.min(root.currentIndex, root.count - 1))
++            })
++
++            delegate: FocusScope {
++                id: cell
++                required property int index
++                required property url mainScript
++                required property string slotId
++
++                Layout.alignment: Qt.AlignTop
++                Layout.preferredWidth: loader.implicitWidth + padding * 2
++                Layout.preferredHeight: root.slotHeight
++                Layout.maximumWidth: root.unit * 40
++                readonly property real padding: root.unit * 0.6
++
++                // Focus ring
++                Rectangle {
++                    anchors.fill: parent
++                    radius: root.unit * 0.8
++                    color: cell.activeFocus ? Qt.rgba(1, 1, 1, 0.10) : "transparent"
++                    border.width: cell.activeFocus ? Math.max(2, root.unit * 0.15) : 0
++                    border.color: root.highlightColor
++                    Behavior on color { ColorAnimation { duration: 120 } }
++                }
++
++                Loader {
++                    id: loader
++                    anchors.fill: parent
++                    anchors.margins: cell.padding
++                    focus: true
++                    clip: true
++                    source: cell.mainScript
++                    onLoaded: {
++                        if ("unit" in item) item.unit = root.unit
++                        if ("highlightColor" in item) item.highlightColor = root.highlightColor
++                        item.focus = true
++                    }
++                    onStatusChanged: {
++                        if (status === Loader.Error)
++                            console.warn("Home slot", cell.slotId, "failed to load:", cell.mainScript)
++                    }
++                }
++            }
++        }
++    }
++}
+diff --git a/containments/homescreen/plugin/CMakeLists.txt b/containments/homescreen/plugin/CMakeLists.txt
+index 1223e12..c4e7d70 100644
+--- a/containments/homescreen/plugin/CMakeLists.txt
++++ b/containments/homescreen/plugin/CMakeLists.txt
+@@ -11,6 +11,7 @@ set(homescreen_SRCS
+     biglauncher_dbus.cpp biglauncher_dbus.h
+     applicationlistmodel.cpp applicationlistmodel.h
+     favslistmodel.cpp favslistmodel.h
++    homeslotsmodel.cpp homeslotsmodel.h
+     shortcuts.cpp shortcuts.h
+ )
+ 
+diff --git a/containments/homescreen/plugin/biglauncherhomescreen.cpp b/containments/homescreen/plugin/biglauncherhomescreen.cpp
+index bbcddac..2df9cd3 100644
+--- a/containments/homescreen/plugin/biglauncherhomescreen.cpp
++++ b/containments/homescreen/plugin/biglauncherhomescreen.cpp
+@@ -8,6 +8,7 @@
+ #include "biglauncherhomescreen.h"
+ #include "applicationlistmodel.h"
+ #include "favslistmodel.h"
++#include "homeslotsmodel.h"
+ #include "shortcuts.h"
+ 
+ #include <QProcess>
+@@ -49,6 +50,7 @@ HomeScreen::HomeScreen(QObject *parent, const KPluginMetaData &data, const QVari
+     , m_applicationListModel(new ApplicationListSearchModel(this, new ApplicationListModel(this)))
+     , m_session(new SessionManagement(this))
+     , m_favsListModel(new FavsListModel(FavsManager::instance(), this))
++    , m_homeSlotsModel(new HomeSlotsModel(this))
+ {
+     // Initialize DBus adapter with configuration
+     BigLauncherDbusAdapterInterface::instance()->init(config().group(QStringLiteral("General")));
+@@ -64,6 +66,7 @@ HomeScreen::HomeScreen(QObject *parent, const KPluginMetaData &data, const QVari
+                                                            "ApplicationListSearchModel",
+                                                            QStringLiteral("Cannot create an item of type ApplicationListSearchModel"));
+     qmlRegisterUncreatableType<FavsListModel>(uri, 1, 0, "FavsListModel", QStringLiteral("Cannot create an item of type FavsListModel"));
++    qmlRegisterUncreatableType<HomeSlotsModel>(uri, 1, 0, "HomeSlotsModel", QStringLiteral("Cannot create an item of type HomeSlotsModel"));
+ 
+     setHasConfigurationInterface(true);
+ }
+@@ -77,6 +80,11 @@ ApplicationListSearchModel *HomeScreen::applicationListModel() const
+     return m_applicationListModel;
+ }
+ 
++HomeSlotsModel *HomeScreen::homeSlotsModel() const
++{
++    return m_homeSlotsModel;
++}
++
+ FavsListModel *HomeScreen::favsListModel() const
+ {
+     return m_favsListModel;
+diff --git a/containments/homescreen/plugin/biglauncherhomescreen.h b/containments/homescreen/plugin/biglauncherhomescreen.h
+index aef473b..e38cd1c 100644
+--- a/containments/homescreen/plugin/biglauncherhomescreen.h
++++ b/containments/homescreen/plugin/biglauncherhomescreen.h
+@@ -14,6 +14,7 @@ class ApplicationListModel;
+ class ApplicationListSearchModel;
+ class FavsManager;
+ class FavsListModel;
++class HomeSlotsModel;
+ class SessionManagement;
+ class Shortcuts;
+ class BigLauncherDbusAdapterInterface;
+@@ -23,6 +24,7 @@ class HomeScreen : public Plasma::Containment
+     Q_OBJECT
+     Q_PROPERTY(ApplicationListSearchModel *applicationListModel READ applicationListModel CONSTANT)
+     Q_PROPERTY(FavsListModel *favsListModel READ favsListModel CONSTANT)
++    Q_PROPERTY(HomeSlotsModel *homeSlotsModel READ homeSlotsModel CONSTANT)
+ 
+ public:
+     HomeScreen(QObject *parent, const KPluginMetaData &data, const QVariantList &args);
+@@ -31,6 +33,7 @@ public:
+     ApplicationListSearchModel *applicationListModel() const;
+     BigLauncherDbusAdapterInterface *bigLauncherDbusAdapterInterface() const;
+     FavsListModel *favsListModel() const;
++    HomeSlotsModel *homeSlotsModel() const;
+     Shortcuts *shortcuts() const;
+ 
+     Q_INVOKABLE void openSettings(QString module = QString{});
+@@ -58,4 +61,5 @@ private:
+     ApplicationListSearchModel *m_applicationListModel;
+     SessionManagement *m_session;
+     FavsListModel *m_favsListModel;
++    HomeSlotsModel *m_homeSlotsModel;
+ };
+diff --git a/containments/homescreen/plugin/homeslotsmodel.cpp b/containments/homescreen/plugin/homeslotsmodel.cpp
+new file mode 100644
+index 0000000..c015389
+--- /dev/null
++++ b/containments/homescreen/plugin/homeslotsmodel.cpp
+@@ -0,0 +1,148 @@
++/*
++    SPDX-FileCopyrightText: 2025 Plasma Bigscreen contributors
++    SPDX-License-Identifier: GPL-2.0-or-later
++*/
++
++#include "homeslotsmodel.h"
++
++#include <QDir>
++#include <QFile>
++#include <QFileInfo>
++#include <QJsonDocument>
++#include <QJsonObject>
++#include <QSet>
++#include <QStandardPaths>
++#include <algorithm>
++
++HomeSlotsModel::HomeSlotsModel(QObject *parent)
++    : QAbstractListModel(parent)
++    , m_useStandardRoots(true)
++{
++    reload();
++}
++
++HomeSlotsModel::HomeSlotsModel(const QStringList &searchRoots, QObject *parent)
++    : QAbstractListModel(parent)
++    , m_roots(searchRoots)
++    , m_useStandardRoots(false)
++{
++    reload();
++}
++
++QStringList HomeSlotsModel::standardRoots()
++{
++    return QStandardPaths::locateAll(QStandardPaths::GenericDataLocation, //
++                                     QStringLiteral("plasma/bigscreen/homeslots"),
++                                     QStandardPaths::LocateDirectory);
++}
++
++bool HomeSlotsModel::isValidId(const QString &id)
++{
++    // Used as a directory name: no separators, no dot-only names.
++    if (id.isEmpty() || id.startsWith(QLatin1Char('.'))) {
++        return false;
++    }
++    for (const QChar c : id) {
++        if (!(c.isLetterOrNumber() || c == QLatin1Char('.') || c == QLatin1Char('_') || c == QLatin1Char('-'))) {
++            return false;
++        }
++    }
++    return true;
++}
++
++void HomeSlotsModel::reload()
++{
++    const int oldCount = m_slots.size();
++    QList<Slot> found;
++    QSet<QString> seen;
++
++    const QStringList roots = m_useStandardRoots ? standardRoots() : m_roots;
++    for (const QString &root : roots) {
++        const QDir rootDir(root);
++        const QStringList dirs = rootDir.entryList(QDir::Dirs | QDir::NoDotAndDotDot, QDir::Name);
++        for (const QString &dirName : dirs) {
++            if (!isValidId(dirName) || seen.contains(dirName)) {
++                continue;
++            }
++            const QString slotPath = rootDir.filePath(dirName);
++
++            QFile file(slotPath + QStringLiteral("/metadata.json"));
++            if (!file.open(QIODevice::ReadOnly)) {
++                continue;
++            }
++            QJsonParseError error;
++            const QJsonDocument doc = QJsonDocument::fromJson(file.readAll(), &error);
++            if (error.error != QJsonParseError::NoError || !doc.isObject()) {
++                continue;
++            }
++            const QJsonObject plugin = doc.object().value(QStringLiteral("KPlugin")).toObject();
++            const QJsonObject slot = doc.object().value(QStringLiteral("X-Bigscreen-HomeSlot")).toObject();
++
++            if (plugin.value(QStringLiteral("Id")).toString() != dirName) {
++                continue;
++            }
++
++            // The script must stay inside the slot directory.
++            const QString script = slot.value(QStringLiteral("MainScript")).toString(QStringLiteral("contents/ui/main.qml"));
++            const QString scriptPath = QDir::cleanPath(slotPath + QLatin1Char('/') + script);
++            const QString canonicalSlot = QFileInfo(slotPath).canonicalFilePath();
++            const QString canonicalScript = QFileInfo(scriptPath).canonicalFilePath();
++            if (canonicalScript.isEmpty() || !canonicalScript.startsWith(canonicalSlot + QLatin1Char('/'))) {
++                continue;
++            }
++
++            seen.insert(dirName);
++            found.append({dirName, plugin.value(QStringLiteral("Name")).toString(dirName), slot.value(QStringLiteral("Order")).toInt(100), QUrl::fromLocalFile(canonicalScript)});
++        }
++    }
++
++    std::stable_sort(found.begin(), found.end(), [](const Slot &a, const Slot &b) {
++        return a.order != b.order ? a.order < b.order : a.id < b.id;
++    });
++
++    beginResetModel();
++    m_slots = found;
++    endResetModel();
++    if (oldCount != m_slots.size()) {
++        Q_EMIT countChanged();
++    }
++}
++
++int HomeSlotsModel::count() const
++{
++    return m_slots.size();
++}
++
++int HomeSlotsModel::rowCount(const QModelIndex &parent) const
++{
++    return parent.isValid() ? 0 : m_slots.size();
++}
++
++QVariant HomeSlotsModel::data(const QModelIndex &index, int role) const
++{
++    if (!checkIndex(index, CheckIndexOption::IndexIsValid | CheckIndexOption::ParentIsInvalid)) {
++        return {};
++    }
++    const Slot &s = m_slots.at(index.row());
++    switch (role) {
++    case SlotIdRole:
++        return s.id;
++    case NameRole:
++        return s.name;
++    case OrderRole:
++        return s.order;
++    case MainScriptRole:
++        return s.mainScript;
++    }
++    return {};
++}
++
++QHash<int, QByteArray> HomeSlotsModel::roleNames() const
++{
++    return {
++        {SlotIdRole, "slotId"},
++        {NameRole, "name"},
++        {OrderRole, "order"},
++        {MainScriptRole, "mainScript"},
++    };
++}
+diff --git a/containments/homescreen/plugin/homeslotsmodel.h b/containments/homescreen/plugin/homeslotsmodel.h
+new file mode 100644
+index 0000000..dbb74ba
+--- /dev/null
++++ b/containments/homescreen/plugin/homeslotsmodel.h
+@@ -0,0 +1,75 @@
++/*
++    SPDX-FileCopyrightText: 2025 Plasma Bigscreen contributors
++    SPDX-License-Identifier: GPL-2.0-or-later
++*/
++
++#pragma once
++
++#include <QAbstractListModel>
++#include <QList>
++#include <QStringList>
++#include <QUrl>
++
++/**
++ * Lists the "home slots": small QML items that third parties can show in the
++ * header of the homescreen, next to the clock.
++ *
++ * A slot is a directory named after its id, in
++ *   <GenericDataLocation>/plasma/bigscreen/homeslots/<id>/
++ * for example ~/.local/share/plasma/bigscreen/homeslots/org.example.advent/
++ * It contains a metadata.json:
++ *   {
++ *     "KPlugin": { "Id": "org.example.advent", "Name": "Advent" },
++ *     "X-Bigscreen-HomeSlot": { "Order": 10, "MainScript": "contents/ui/main.qml" }
++ *   }
++ * "Order" (default 100) sorts slots, lowest first. "MainScript" is relative to
++ * the slot directory (default "contents/ui/main.qml").
++ *
++ * Slots with a missing or invalid metadata.json, a missing main script, or an
++ * id that does not match their directory name are ignored. If the same id is
++ * found in several data directories, the first (user) one wins.
++ */
++class HomeSlotsModel : public QAbstractListModel
++{
++    Q_OBJECT
++    Q_PROPERTY(int count READ count NOTIFY countChanged)
++
++public:
++    enum Roles {
++        SlotIdRole = Qt::UserRole + 1,
++        NameRole,
++        OrderRole,
++        MainScriptRole, // QUrl, ready for Loader.source
++    };
++
++    explicit HomeSlotsModel(QObject *parent = nullptr);
++    // Search the given directories (each holds slot directories) instead of the
++    // standard locations. Used by tests.
++    explicit HomeSlotsModel(const QStringList &searchRoots, QObject *parent = nullptr);
++
++    int count() const;
++    int rowCount(const QModelIndex &parent = QModelIndex()) const override;
++    QVariant data(const QModelIndex &index, int role) const override;
++    QHash<int, QByteArray> roleNames() const override;
++
++    // Scan the disk again.
++    Q_INVOKABLE void reload();
++
++Q_SIGNALS:
++    void countChanged();
++
++private:
++    struct Slot {
++        QString id;
++        QString name;
++        int order;
++        QUrl mainScript;
++    };
++
++    static QStringList standardRoots();
++    static bool isValidId(const QString &id);
++
++    QStringList m_roots;
++    bool m_useStandardRoots;
++    QList<Slot> m_slots;
++};
