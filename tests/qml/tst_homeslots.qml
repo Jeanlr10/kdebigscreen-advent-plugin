@@ -38,9 +38,25 @@ TestCase {
         verify(slots.visible)
         slots.forceActiveFocus()
         compare(slots.currentIndex, 0)
-        // The unit property was pushed into the slot by the host.
+        // The unit property was pushed into the slot by the host and stays reactively bound.
         tryVerify(function() { return findSlot(0) !== null })
         compare(findSlot(0).unit, 20)
+        slots.unit = 24
+        compare(findSlot(0).unit, 24)
+        slots.unit = 20
+    }
+
+    function test_tabAndBacktab() {
+        slots.forceActiveFocus()
+        tryVerify(function() { return findSlot(0) && findSlot(0).activeFocus })
+        keyClick(Qt.Key_Tab)
+        compare(slots.currentIndex, 1)
+        tryVerify(function() { return findSlot(1).activeFocus })
+        keyClick(Qt.Key_Tab)
+        compare(slots.pastEnd, 1)
+        keyClick(Qt.Key_Backtab)
+        compare(slots.currentIndex, 0)
+        tryVerify(function() { return findSlot(0).activeFocus })
     }
 
     function findSlot(i) {

@@ -41,12 +41,11 @@ Remove with `./install.sh --uninstall`.
 
 ## Status and limits
 
-- Verified here: date logic, the C++ slot model, the QML slot host (focus and
-  key navigation) and the slot's rendering, in a Qt 6.4 test setup.
-- **Not verified:** a full Plasma Bigscreen build with the patch, and layout
-  on a real TV. The header changes use Kirigami and Bigscreen APIs that were
-  not available here. Please build and report what you see.
+- Verified: date/lectionary logic (`tests/advent.test.js`), the C++ slot model
+  (`tests/cpp`), the QML slot host (`tests/run-qml-tests.sh`), `qmllint` cleanliness,
+  C++20 compilation against KF6/Plasma headers, and offscreen slot rendering
+  (`tools/screenshot.sh`) on Qt 6.11 / KF6 6.32.
+- Readings follow the Revised Common Lectionary (Western, verified against the
+  Vanderbilt RCL table for Advent Years A/B/C and Nativity Proper I & III).
 - Placement: slots show in the large header only. Very narrow screens use the
   shrunk header, so slots are hidden there.
-- Readings follow the Revised Common Lectionary (Western) and were written
-  from memory. Check them against an official table.

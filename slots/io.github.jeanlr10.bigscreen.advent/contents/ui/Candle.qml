@@ -1,3 +1,5 @@
+pragma ComponentBehavior: Bound
+
 import QtQuick
 
 // One candle with an animated flame. Sized from its own height, so the parent
@@ -7,23 +9,8 @@ Item {
 
     property bool lit: false
     property color wax: "#6b3fa0"
-    property string label: ""
-    property bool selected: false
-    property bool today: false
 
     readonly property real flameH: height * 0.2
-
-    // Selection ring: gives clear focus feedback on a TV.
-    Rectangle {
-        anchors.fill: parent
-        anchors.margins: -width * 0.12
-        radius: width * 0.3
-        color: "transparent"
-        border.width: root.selected ? Math.max(3, root.width * 0.05) : 0
-        border.color: "#ffffff"
-        opacity: root.selected ? 0.9 : 0
-        Behavior on opacity { NumberAnimation { duration: 150 } }
-    }
 
     // Glow: stacked translucent circles (robust on every render backend).
     Item {
@@ -38,13 +25,17 @@ Item {
             NumberAnimation { to: 0.75; duration: 900; easing.type: Easing.InOutSine }
         }
         Repeater {
-            model: 6
+            model: 5
             Rectangle {
-                readonly property real d: root.width * (0.9 + index * 0.55)
-                width: d; height: d; radius: d / 2
-                x: -d / 2; y: -d / 2
+                required property int index
+                readonly property real d: root.width * (0.7 + index * 0.35)
+                width: d
+                height: d
+                radius: d / 2
+                x: -d / 2
+                y: -d / 2
                 color: "#ffb340"
-                opacity: 0.07
+                opacity: 0.08
             }
         }
     }
@@ -119,15 +110,5 @@ Item {
             NumberAnimation { to: 3; duration: 480; easing.type: Easing.InOutSine }
             NumberAnimation { to: -3; duration: 620; easing.type: Easing.InOutSine }
         }
-    }
-
-    // Small marker under the candle for "today"
-    Rectangle {
-        visible: root.today
-        width: root.width * 0.25; height: width; radius: width / 2
-        color: "#ffd479"
-        anchors.horizontalCenter: parent.horizontalCenter
-        anchors.top: parent.bottom
-        anchors.topMargin: root.width * 0.18
     }
 }

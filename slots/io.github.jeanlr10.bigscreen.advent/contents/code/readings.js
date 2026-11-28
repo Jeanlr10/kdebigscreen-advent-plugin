@@ -43,7 +43,7 @@ var CYCLES = {
             verse: "Comfort ye, comfort ye my people, saith your God. Speak ye comfortably to Jerusalem, and cry unto her, that her warfare is accomplished, that her iniquity is pardoned.", verseRef: "Isaiah 40:1-2" },
         week3: { first: "Isaiah 61:1-4, 8-11", psalm: "Psalm 126 or Luke 1:46b-55", second: "1 Thessalonians 5:16-24", gospel: "John 1:6-8, 19-28",
             verse: "The Spirit of the Lord GOD is upon me; because the LORD hath anointed me to preach good tidings unto the meek; he hath sent me to bind up the brokenhearted.", verseRef: "Isaiah 61:1" },
-        week4: { first: "2 Samuel 7:1-11, 16", psalm: "Luke 1:47-55 or Psalm 89:1-4, 19-26", second: "Romans 16:25-27", gospel: "Luke 1:26-38",
+        week4: { first: "2 Samuel 7:1-11, 16", psalm: "Luke 1:46b-55 or Psalm 89:1-4, 19-26", second: "Romans 16:25-27", gospel: "Luke 1:26-38",
             verse: "And Mary said, Behold the handmaid of the Lord; be it unto me according to thy word.", verseRef: "Luke 1:38" }
     },
     C: {
@@ -53,7 +53,7 @@ var CYCLES = {
             verse: "Behold, I will send my messenger, and he shall prepare the way before me: and the Lord, whom ye seek, shall suddenly come to his temple.", verseRef: "Malachi 3:1" },
         week3: { first: "Zephaniah 3:14-20", psalm: "Isaiah 12:2-6", second: "Philippians 4:4-7", gospel: "Luke 3:7-18",
             verse: "Rejoice in the Lord alway: and again I say, Rejoice. Let your moderation be known unto all men. The Lord is at hand.", verseRef: "Philippians 4:4-5" },
-        week4: { first: "Micah 5:2-5a", psalm: "Luke 1:47-55 or Psalm 80:1-7", second: "Hebrews 10:5-10", gospel: "Luke 1:39-45 (46-55)",
+        week4: { first: "Micah 5:2-5a", psalm: "Luke 1:46b-55 or Psalm 80:1-7", second: "Hebrews 10:5-10", gospel: "Luke 1:39-45 (46-55)",
             verse: "But thou, Bethlehem Ephratah, though thou be little among the thousands of Judah, yet out of thee shall he come forth unto me that is to be ruler in Israel.", verseRef: "Micah 5:2" }
     }
 }

@@ -1,8 +1,8 @@
 diff --git a/containments/homescreen/package/contents/ui/HomeHeader.qml b/containments/homescreen/package/contents/ui/HomeHeader.qml
-index d50f56d..838f7d1 100644
+index d50f56d..3ef9779 100644
 --- a/containments/homescreen/package/contents/ui/HomeHeader.qml
 +++ b/containments/homescreen/package/contents/ui/HomeHeader.qml
-@@ -79,12 +79,38 @@ Controls.Control {
+@@ -79,12 +79,49 @@ Controls.Control {
              Layout.alignment: Qt.AlignTop | Qt.AlignLeft
          }
  
@@ -19,11 +19,22 @@ index d50f56d..838f7d1 100644
 +            highlightColor: Kirigami.Theme.highlightColor
 +
 +            readonly property bool shown: root.state === "large"
-+            enabled: shown
++            visible: count > 0 && opacity > 0
++            enabled: shown && count > 0
 +            opacity: shown ? 1 : 0
 +            Behavior on opacity { NumberAnimation { duration: 200 } }
 +
-+            onNavigatedPastEnd: searchIndicator.forceActiveFocus()
++            onEnabledChanged: {
++                if (!enabled && activeFocus) {
++                    searchIndicator.forceActiveFocus();
++                }
++            }
++
++            onNavigatedPastEnd: {
++                Bigscreen.NavigationSoundEffects.playMovingSound();
++                Bigscreen.NavigationRumble.playNavigationRumble();
++                searchIndicator.forceActiveFocus();
++            }
 +            onMoved: {
 +                Bigscreen.NavigationSoundEffects.playMovingSound();
 +                Bigscreen.NavigationRumble.playNavigationRumble();
@@ -36,19 +47,21 @@ index d50f56d..838f7d1 100644
  
              Indicators.Search {
                  id: searchIndicator
-+                KeyNavigation.left: homeSlots
-+                KeyNavigation.backtab: homeSlots
++                KeyNavigation.left: homeSlots.enabled ? homeSlots : null
++                KeyNavigation.backtab: homeSlots.enabled ? homeSlots : null
                  KeyNavigation.right: gridViewIndicator
                  KeyNavigation.tab: gridViewIndicator
              }
 diff --git a/containments/homescreen/package/contents/ui/indicators/HomeSlots.qml b/containments/homescreen/package/contents/ui/indicators/HomeSlots.qml
 new file mode 100644
-index 0000000..273316f
+index 0000000..786d1c6
 --- /dev/null
 +++ b/containments/homescreen/package/contents/ui/indicators/HomeSlots.qml
-@@ -0,0 +1,128 @@
+@@ -0,0 +1,171 @@
 +// SPDX-FileCopyrightText: 2025 Plasma Bigscreen contributors
 +// SPDX-License-Identifier: GPL-2.0-or-later
++
++pragma ComponentBehavior: Bound
 +
 +import QtQuick
 +import QtQuick.Layouts
@@ -61,9 +74,9 @@ index 0000000..273316f
 +//    at or below `slotHeight`.
 +//  - It is focusable (focus: true on the root, or on a child). The host draws
 +//    the focus ring around it.
-+//  - Left and Right are used by the host to move between slots. A slot that
-+//    does not accept them lets the host handle them. Return/Enter and any
-+//    other keys belong to the slot.
++//  - Left and Right (and Tab/Backtab) are used by the host to move between slots.
++//    A slot that does not accept them lets the host handle them. Return/Enter
++//    and any other keys belong to the slot.
 +//  - Optional properties, set by the host if the slot declares them:
 +//      unit            (real)  one grid unit in pixels, for sizing
 +//      highlightColor  (color) the theme's highlight colour
@@ -87,33 +100,57 @@ index 0000000..273316f
 +    implicitHeight: slotHeight
 +
 +    function focusIndex(i) {
-+        currentIndex = i
-+        var cell = repeater.itemAt(i)
-+        if (cell) cell.forceActiveFocus()
++        if (count <= 0) {
++            return;
++        }
++        const clamped = Math.max(0, Math.min(i, count - 1));
++        currentIndex = clamped;
++        const cell = repeater.itemAt(clamped);
++        if (cell) {
++            cell.forceActiveFocus();
++        }
++    }
++
++    function focusLast() {
++        if (count > 0) {
++            focusIndex(count - 1);
++        }
 +    }
 +
 +    function cellHasFocus() {
-+        for (var i = 0; i < count; ++i) {
-+            var c = repeater.itemAt(i)
-+            if (c && c.activeFocus) return true
++        for (let i = 0; i < count; ++i) {
++            const c = repeater.itemAt(i);
++            if (c && c.activeFocus) {
++                return true;
++            }
 +        }
-+        return false
++        return false;
 +    }
 +
 +    // Take focus when the host asks for it.
 +    onActiveFocusChanged: {
-+        if (activeFocus && !cellHasFocus())
-+            focusIndex(Math.min(currentIndex, count - 1))
++        if (activeFocus && count > 0 && !cellHasFocus()) {
++            focusIndex(Math.min(currentIndex, count - 1));
++        }
 +    }
 +
 +    Keys.onPressed: (event) => {
-+        if (event.key === Qt.Key_Left) {
-+            if (currentIndex > 0) { focusIndex(currentIndex - 1); moved(); event.accepted = true }
-+            else event.accepted = false     // let the host decide
-+        } else if (event.key === Qt.Key_Right) {
-+            if (currentIndex < count - 1) { focusIndex(currentIndex + 1); moved() }
-+            else navigatedPastEnd()
-+            event.accepted = true
++        if (event.key === Qt.Key_Left || event.key === Qt.Key_Backtab) {
++            if (currentIndex > 0) {
++                focusIndex(currentIndex - 1);
++                moved();
++                event.accepted = true;
++            } else {
++                event.accepted = false; // let the host decide
++            }
++        } else if (event.key === Qt.Key_Right || event.key === Qt.Key_Tab) {
++            if (currentIndex < count - 1) {
++                focusIndex(currentIndex + 1);
++                moved();
++            } else {
++                navigatedPastEnd();
++            }
++            event.accepted = true;
 +        }
 +    }
 +
@@ -128,8 +165,9 @@ index 0000000..273316f
 +
 +            // If the slots are reloaded while focused, put focus back on a slot.
 +            onItemAdded: Qt.callLater(function() {
-+                if (root.activeFocus && root.count > 0 && !root.cellHasFocus())
-+                    root.focusIndex(Math.min(root.currentIndex, root.count - 1))
++                if (root.activeFocus && root.count > 0 && !root.cellHasFocus()) {
++                    root.focusIndex(Math.min(root.currentIndex, root.count - 1));
++                }
 +            })
 +
 +            delegate: FocusScope {
@@ -161,15 +199,31 @@ index 0000000..273316f
 +                    focus: true
 +                    clip: true
 +                    source: cell.mainScript
++
 +                    onLoaded: {
-+                        if ("unit" in item) item.unit = root.unit
-+                        if ("highlightColor" in item) item.highlightColor = root.highlightColor
-+                        item.focus = true
++                        if (item) {
++                            item.focus = true;
++                        }
 +                    }
 +                    onStatusChanged: {
-+                        if (status === Loader.Error)
-+                            console.warn("Home slot", cell.slotId, "failed to load:", cell.mainScript)
++                        if (status === Loader.Error) {
++                            console.warn("Home slot", cell.slotId, "failed to load:", cell.mainScript);
++                        }
 +                    }
++                }
++
++                Binding {
++                    target: loader.item
++                    property: "unit"
++                    value: root.unit
++                    when: loader.item !== null && ("unit" in loader.item)
++                }
++
++                Binding {
++                    target: loader.item
++                    property: "highlightColor"
++                    value: root.highlightColor
++                    when: loader.item !== null && ("highlightColor" in loader.item)
 +                }
 +            }
 +        }
@@ -263,10 +317,10 @@ index aef473b..e38cd1c 100644
  };
 diff --git a/containments/homescreen/plugin/homeslotsmodel.cpp b/containments/homescreen/plugin/homeslotsmodel.cpp
 new file mode 100644
-index 0000000..c015389
+index 0000000..046ee5e
 --- /dev/null
 +++ b/containments/homescreen/plugin/homeslotsmodel.cpp
-@@ -0,0 +1,148 @@
+@@ -0,0 +1,154 @@
 +/*
 +    SPDX-FileCopyrightText: 2025 Plasma Bigscreen contributors
 +    SPDX-License-Identifier: GPL-2.0-or-later
@@ -351,17 +405,23 @@ index 0000000..c015389
 +                continue;
 +            }
 +
-+            // The script must stay inside the slot directory.
++            // The script must be a regular file inside the slot directory.
 +            const QString script = slot.value(QStringLiteral("MainScript")).toString(QStringLiteral("contents/ui/main.qml"));
 +            const QString scriptPath = QDir::cleanPath(slotPath + QLatin1Char('/') + script);
 +            const QString canonicalSlot = QFileInfo(slotPath).canonicalFilePath();
-+            const QString canonicalScript = QFileInfo(scriptPath).canonicalFilePath();
-+            if (canonicalScript.isEmpty() || !canonicalScript.startsWith(canonicalSlot + QLatin1Char('/'))) {
++            const QFileInfo scriptInfo(scriptPath);
++            const QString canonicalScript = scriptInfo.canonicalFilePath();
++            if (!scriptInfo.isFile() || canonicalScript.isEmpty() || !canonicalScript.startsWith(canonicalSlot + QLatin1Char('/'))) {
 +                continue;
 +            }
 +
++            QString name = plugin.value(QStringLiteral("Name")).toString();
++            if (name.isEmpty()) {
++                name = dirName;
++            }
++
 +            seen.insert(dirName);
-+            found.append({dirName, plugin.value(QStringLiteral("Name")).toString(dirName), slot.value(QStringLiteral("Order")).toInt(100), QUrl::fromLocalFile(canonicalScript)});
++            found.append({dirName, name, slot.value(QStringLiteral("Order")).toInt(100), QUrl::fromLocalFile(canonicalScript)});
 +        }
 +    }
 +

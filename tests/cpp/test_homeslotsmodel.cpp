@@ -53,27 +53,34 @@ private Q_SLOTS:
         // duplicate id in the second root loses to the first
         write(slot(system, QStringLiteral("a.slot")) + main, "Item {}");
         write(slot(system, QStringLiteral("a.slot")) + QStringLiteral("/metadata.json"), meta(QStringLiteral("a.slot"), 5));
-        // invalid: id mismatch, bad JSON, missing script, script escaping the directory, no metadata
+        // invalid: id mismatch, bad JSON, missing script, script is a directory, script escaping the directory, no metadata
         write(slot(system, QStringLiteral("mismatch")) + main, "Item {}");
         write(slot(system, QStringLiteral("mismatch")) + QStringLiteral("/metadata.json"), meta(QStringLiteral("other")));
         write(slot(system, QStringLiteral("badjson")) + main, "Item {}");
         write(slot(system, QStringLiteral("badjson")) + QStringLiteral("/metadata.json"), "{ nope");
         write(slot(system, QStringLiteral("noscript")) + QStringLiteral("/metadata.json"), meta(QStringLiteral("noscript")));
+        QDir().mkpath(slot(system, QStringLiteral("dirscript")) + QStringLiteral("/contents/ui"));
+        write(slot(system, QStringLiteral("dirscript")) + QStringLiteral("/metadata.json"), meta(QStringLiteral("dirscript"), -1, QStringLiteral("contents/ui")));
         write(slot(system, QStringLiteral("escape")) + QStringLiteral("/metadata.json"), meta(QStringLiteral("escape"), -1, QStringLiteral("../first/contents/ui/main.qml")));
         QDir().mkpath(slot(system, QStringLiteral("nometa")));
+        // empty Name falls back to slot id
+        write(slot(system, QStringLiteral("noname")) + main, "Item {}");
+        write(slot(system, QStringLiteral("noname")) + QStringLiteral("/metadata.json"),
+              QByteArrayLiteral("{\"KPlugin\": {\"Id\": \"noname\", \"Name\": \"\"}, \"X-Bigscreen-HomeSlot\": {\"Order\": 200}}"));
 
         HomeSlotsModel m(QStringList{user.path(), system.path()});
         QAbstractItemModelTester tester(&m);
 
         QStringList ids;
         for (int i = 0; i < m.count(); ++i) ids << m.index(i).data(HomeSlotsModel::SlotIdRole).toString();
-        // a.slot (order 20, user wins), b.slot (20), first(1), last(100) -> sorted: first, a.slot, b.slot, last
-        QCOMPARE(ids, (QStringList{QStringLiteral("first"), QStringLiteral("a.slot"), QStringLiteral("b.slot"), QStringLiteral("last")}));
+        // a.slot (order 20, user wins), b.slot (20), first(1), last(100), noname(200)
+        QCOMPARE(ids, (QStringList{QStringLiteral("first"), QStringLiteral("a.slot"), QStringLiteral("b.slot"), QStringLiteral("last"), QStringLiteral("noname")}));
         QCOMPARE(m.index(1).data(HomeSlotsModel::OrderRole).toInt(), 20); // user copy, not the order-5 duplicate
         const QUrl url = m.index(1).data(HomeSlotsModel::MainScriptRole).toUrl();
         QVERIFY(url.isLocalFile());
         QVERIFY(url.toLocalFile().startsWith(user.path()));
         QCOMPARE(m.index(1).data(HomeSlotsModel::NameRole).toString(), QStringLiteral("Name a.slot"));
+        QCOMPARE(m.index(4).data(HomeSlotsModel::NameRole).toString(), QStringLiteral("noname"));
     }
 
     void reloadEmitsCount()
